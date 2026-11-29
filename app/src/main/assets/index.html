@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0e1310">
 <title>SSTV Encoder / Decoder</title>
 <style>
 :root{--bg:#e9ece6;--card:#f8f9f5;--tx:#1b2119;--mut:#5d6859;--ac:#1f6f4a;--acx:#fff;--bd:#c5ccbf;--scr:#0b0f0c}
@@ -34,14 +35,30 @@ h3{font-size:1rem;margin:1.1em 0 .3em}
 #how p,#how li{max-width:70ch}#how ul{padding-left:1.2em;margin:.3em 0}
 .tw{overflow-x:auto}table{border-collapse:collapse;font-size:.9rem;margin:.5em 0}
 th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;white-space:nowrap}
+html{-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+main{max-width:560px;padding:0 14px calc(84px + env(safe-area-inset-bottom))}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:baseline;gap:10px;margin:0 -14px 8px;padding:calc(12px + env(safe-area-inset-top)) 18px 12px;background:var(--bg);border-bottom:1px solid var(--bd)}
+.bar b{font-size:1.35rem;letter-spacing:.08em;color:var(--ac)}.bar span{color:var(--mut);font-size:.9rem}
+section.view{display:none;background:none;border:0;padding:6px 0}section.view.on{display:block}
+h2{font-size:1.05rem}
+canvas{border-radius:14px;border:0}
+button,label.btn,select,input[type=text]{border-radius:999px;padding:11px 18px;font-family:inherit;font-weight:600}
+select,input[type=text]{font-weight:400;border-radius:12px}
+.row>button.p{flex:1}
+button,label.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.st{font-family:system-ui,sans-serif}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;flex-direction:column;gap:2px;border:0;border-radius:0;background:none;color:var(--mut);font-size:.75rem;font-weight:500;padding:8px 0}
+.tabs button.on{color:var(--ac)}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
 <main>
-<h1>SSTV Encoder / Decoder</h1>
-<p class="sub">Send and receive 320×240 slow-scan TV images as audio. Works offline in any modern browser.</p>
+<header class="bar"><b>SSTV</b><span>Encoder / Decoder</span></header>
 
-<section>
+<section class="view on" id="v-tx">
 <h2>Send an image</h2>
 <canvas id="txc" width="320" height="240"></canvas>
 <div class="row">
@@ -59,7 +76,7 @@ th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;white-space:no
 <div class="st" id="txst">Choose an image to begin. Transmission takes about 37 seconds.</div>
 </section>
 
-<section>
+<section class="view" id="v-rx">
 <h2>Receive an image</h2>
 <canvas id="rxc" width="320" height="240"></canvas>
 <div class="row">
@@ -79,7 +96,7 @@ th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;white-space:no
 <small>For live reception, hold the audio source near the microphone (or use a line-in / virtual cable) and keep the room quiet. The image fills in as lines arrive.</small>
 </section>
 </main>
-<section id="how">
+<section id="how" class="view">
 <h2>How it works</h2>
 <h3>The idea</h3>
 <p>Slow-scan television (SSTV) sends a still picture as sound. Each pixel's brightness becomes the pitch of a tone, and the picture is sent one line at a time. Any radio, speaker, cable or recording can carry it, because it is only audio. This page implements the Robot 36 mode, a 320×240 colour image that takes about 36 seconds.</p>
@@ -113,6 +130,11 @@ th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;white-space:no
 <li>The microphone works only on https pages or localhost. Pages opened from a local file link may be blocked by the browser. Decoding a recorded audio file always works.</li>
 <li>Radio transmission requires an amateur radio licence in most countries.</li></ul>
 </section>
+<nav class="tabs">
+<button data-v="v-tx" class="on"><svg viewBox="0 0 24 24"><path d="M12 19V6m0 0-5 5m5-5 5 5"/></svg>Send</button>
+<button data-v="v-rx"><svg viewBox="0 0 24 24"><path d="M12 5v13m0 0-5-5m5 5 5-5"/></svg>Receive</button>
+<button data-v="how"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5m0-8v.01"/></svg>About</button>
+</nav>
 <dialog id="dlg"><p id="dlgt"></p><div class="row"><button class="p" id="dok">Continue</button><button id="dno">Cancel</button></div></dialog>
 
 <script>
@@ -123,6 +145,9 @@ let img=null,audio=null,pcm=null;
 rctx.fillStyle='#000';rctx.fillRect(0,0,W,H);
 tctx.fillStyle='#000';tctx.fillRect(0,0,W,H);
 
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));scrollTo(0,0);});
 /* ---------- Transmit ---------- */
 function drawTx(){
   if(!img)return;
@@ -212,22 +237,22 @@ function box(a,w){
   for(let i=0;i<n;i++){const l=Math.max(0,i-h),r=Math.min(n,i+h+1);o[i]=(p[r]-p[l])/(r-l);}
   return o;
 }
-function demod(x,fs){            // FM demodulation: mix to baseband around 1900 Hz, low-pass, differentiate phase
+function demod(x,fs){            // FM demod: mix to baseband at 1900 Hz, low-pass, phase derivative; also returns signal power
   const n=x.length,I=new Float32Array(n),Q=new Float32Array(n),w=2*Math.PI*1900/fs;
   for(let i=0;i<n;i++){I[i]=x[i]*Math.cos(w*i);Q[i]=-x[i]*Math.sin(w*i);}
-  const k=Math.round(fs/1300),a=box(box(I,k),k),b=box(box(Q,k),k),f=new Float32Array(n);
-  f[0]=1900;
-  for(let i=1;i<n;i++)f[i]=1900+Math.atan2(b[i]*a[i-1]-a[i]*b[i-1],a[i]*a[i-1]+b[i]*b[i-1])*fs/(2*Math.PI);
-  return f;
+  const k=Math.round(fs/1800),a=box(box(I,k),k),b=box(box(Q,k),k),f=new Float32Array(n),p=new Float32Array(n);
+  f[0]=1900;p[0]=a[0]*a[0]+b[0]*b[0];
+  for(let i=1;i<n;i++){p[i]=a[i]*a[i]+b[i]*b[i];f[i]=1900+Math.atan2(b[i]*a[i-1]-a[i]*b[i-1],a[i]*a[i-1]+b[i]*b[i-1])*fs/(2*Math.PI);}
+  return {f,p};
 }
 function decode(x,fs){
-  const f=demod(x,fs),m=fs/1000,T=f.length/m,R=[];
-  let s=-1;
-  for(let i=0;i<f.length;i++){
-    const lo=f[i]<1350&&f[i]>1000;
-    if(lo&&s<0)s=i;else if(!lo&&s>=0){R.push([s/m,i/m]);s=-1;}
-  }
-  const ok=r=>{const l=r[1]-r[0];return l>5&&l<13;};
+  const d=demod(x,fs),f=d.f,p=d.p,n=f.length,m=fs/1000,T=n/m,PF=new Float64Array(n+1),PP=new Float64Array(n+1);
+  for(let i=0;i<n;i++){PF[i+1]=PF[i]+f[i]*p[i];PP[i+1]=PP[i]+p[i];}   // power-weighted prefix sums: weak/noisy samples count less
+  const avgI=(a,b)=>{a=Math.max(0,Math.min(n-1,a));b=Math.max(a+1,Math.min(n,b));return (PF[b]-PF[a])/(PP[b]-PP[a]+1e-14);};
+  const avg=(t0,t1)=>avgI(Math.round(t0*m),Math.round(t1*m));
+  const h=Math.round(m*.75),R=[];let st=-1;
+  for(let i=0;i<n;i++){const v=avgI(i-h,i+h),lo=v<1350&&v>1000;if(lo&&st<0)st=i;else if(!lo&&st>=0){R.push([st/m,i/m]);st=-1;}}
+  const ok=r=>{const l=r[1]-r[0];return l>4&&l<15;};
   let E=null;
   for(let i=0;i<R.length&&E===null;i++){
     if(!ok(R[i]))continue;
@@ -235,24 +260,23 @@ function decode(x,fs){
     if(R.find(r=>ok(r)&&Math.abs(r[1]-a[1]-150)<3))E=R[i][1];
   }
   if(E===null)return null;
-  // line 0's sync is merged with the VIS stop bit, so accept a long run just before the first detected line
-  while(R.some(r=>r[1]-r[0]>4&&Math.abs(r[1]-(E-150))<3))E-=150;
-  const avg=(t0,t1)=>{const a=Math.max(0,Math.round(t0*m)),b=Math.max(a+1,Math.round(t1*m));let q=0;for(let i=a;i<b&&i<f.length;i++)q+=f[i];return q/(b-a);};
+  while(R.some(r=>r[1]-r[0]>3&&Math.abs(r[1]-(E-150))<3))E-=150;   // line 0 sync merges with the VIS stop bit
   const val=q=>Math.max(0,Math.min(255,(q-1500)/800*255));
-  const Ys=[],RYs=[],BYs=[];let n=0;
+  const Ys=[],RYs=[],BYs=[];let cnt=0,sc=1,prev=null,prevLn=-9;
   for(let ln=0;ln<H;ln++){
-    if(ln>0)E+=150;
-    const c=R.find(r=>r[1]-r[0]>4&&Math.abs(r[1]-E)<3);if(c)E=c[1];
-    const ls=E-9;if(ls+150>T)break;
-    const y=new Float32Array(W),ch=new Float32Array(160),pw=88/W;
-    for(let x=0;x<W;x++)y[x]=val(avg(ls+12+x*pw,ls+12+(x+1)*pw));
-    const odd=avg(ls+100.5,ls+103.5)>1900;
-    for(let x=0;x<160;x++)ch[x]=val(avg(ls+106+x*.275,ls+106+(x+1)*.275));
-    Ys[ln]=y;(odd?BYs:RYs)[ln>>1]=ch;n=ln+1;
+    if(ln>0)E+=150*sc;
+    const c=R.find(r=>r[1]-r[0]>3&&Math.abs(r[1]-E)<3);
+    if(c){if(prev!==null&&ln-prevLn===1)sc=Math.min(1.02,Math.max(.98,sc*.9+.1*(c[1]-prev)/150));E=c[1];prev=c[1];prevLn=ln;}
+    const ls=E-9*sc;if(ls+148*sc>T)break;
+    const P=t=>ls+t*sc,y=new Float32Array(W),ch=new Float32Array(160),pw=88/W;
+    for(let x=0;x<W;x++)y[x]=val(avg(P(12+x*pw),P(12+(x+1)*pw)));
+    const odd=avg(P(100.5),P(103.5))>1900;
+    for(let x=0;x<160;x++)ch[x]=val(avg(P(106+x*.275),P(106+(x+1)*.275)));
+    Ys[ln]=y;(odd?BYs:RYs)[ln>>1]=ch;cnt=ln+1;
   }
   const im=new ImageData(W,H);
   for(let i=3;i<im.data.length;i+=4)im.data[i]=255;
-  for(let ln=0;ln<n;ln++){
+  for(let ln=0;ln<cnt;ln++){
     const ry=RYs[ln>>1],by=BYs[ln>>1];
     for(let x=0;x<W;x++){
       const y=298.082*(Ys[ln][x]-16),u=(ry?ry[x>>1]:128)-128,v=(by?by[x>>1]:128)-128,o=(ln*W+x)*4;
@@ -261,8 +285,16 @@ function decode(x,fs){
       im.data[o+2]=.003906*(y+516.411*v);
     }
   }
-  return {n,im};
+  return {n:cnt,im};
 }
+/* decoding runs in a Web Worker so the microphone callback is never blocked */
+let wk=null,wbusy=false;
+function wdecode(x,fs){return new Promise(res=>{
+  if(wk===null){try{wk=new Worker(URL.createObjectURL(new Blob(['const W=320,H=240;'+[box,demod,decode].join('\n')+';onmessage=e=>{const r=decode(e.data.x,e.data.fs);postMessage(r?{n:r.n,d:r.im.data}:null,r?[r.im.data.buffer]:[])}'])));}catch(e){wk=false;}}
+  if(!wk){res(decode(x,fs));return;}
+  wk.onmessage=e=>{wbusy=false;res(e.data?{n:e.data.n,im:new ImageData(new Uint8ClampedArray(e.data.d.buffer||e.data.d),W,H)}:null);};
+  wk.onerror=()=>{wbusy=false;wk=false;res(null);};
+  wbusy=true;wk.postMessage({x,fs},[x.buffer]);});}
 function show(res,live){
   if(!res){$('rxst').textContent=live?'Listening… no Robot 36 signal found yet.':'No Robot 36 signal found in this audio.';return false;}
   rctx.putImageData(res.im,0,0);$('png').disabled=false;
@@ -278,7 +310,7 @@ $('audf').onchange=async e=>{
     const ctx=new (window.AudioContext||window.webkitAudioContext)();
     const ab=await ctx.decodeAudioData(await f.arrayBuffer());
     const x=ab.getChannelData(0),fs=ab.sampleRate;ctx.close();
-    setTimeout(()=>show(decode(x,fs),false),30);
+    wdecode(x.slice(),fs).then(r=>show(r,false));
   }catch(err){$('rxst').textContent='That audio file could not be decoded.';}
   e.target.value='';
 };
@@ -347,7 +379,7 @@ $('rec').onclick=async()=>{
     const stream=await getMic();
     const ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
     const fs=ctx.sampleRate,node=ctx.createScriptProcessor(4096,1,1),srcn=ctx.createMediaStreamSource(stream);
-    const r={ctx,stream,node,chunks:[],len:0,last:0,lastT:Date.now(),cur:null};
+    const r={ctx,stream,node,chunks:[],len:0,last:0,lastT:Date.now(),cur:null,locked:false};
     node.onaudioprocess=ev=>{
       const d=new Float32Array(ev.inputBuffer.getChannelData(0));r.chunks.push(d);r.len+=d.length;
       let q=0;for(let i=0;i<d.length;i+=8)q+=d[i]*d[i];$('lvl').value=Math.min(1,Math.sqrt(q/(d.length/8))*4);
@@ -355,21 +387,23 @@ $('rec').onclick=async()=>{
     srcn.connect(node);node.connect(ctx.destination);
     stream.getAudioTracks()[0].onended=()=>stopRec('Microphone disconnected.');
     if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});
-    r.tm=setInterval(()=>{
-      if(r.len<fs*2)return;
-      const x=new Float32Array(r.len);let o=0;r.chunks.forEach(c=>{x.set(c,o);o+=c.length;});
-      const res=decode(x,fs);
+    r.tm=setInterval(async()=>{
+      if(wbusy||r.len<fs*2)return;
+      let x=new Float32Array(r.len),o=0;r.chunks.forEach(c=>{x.set(c,o);o+=c.length;});
+      if(!r.locked&&x.length>fs*8)x=x.slice(x.length-fs*8);   // idle: only scan recent audio (cheap)
+      const res=await wdecode(x,fs);
+      if(rec!==r)return;
       if(!res){
-        r.cur=null;
-        if(r.len>fs*12){r.chunks=[x.slice(x.length-fs*12)];r.len=fs*12;}   // keep only recent audio while idle
+        r.locked=false;r.cur=null;
+        while(r.chunks.length>1&&r.len-r.chunks[0].length>fs*12)r.len-=r.chunks.shift().length;
         $('rxst').textContent='Listening… '+gcount+' image(s) received. Waiting for a signal.';return;
       }
-      show(res,true);r.cur=res;
+      r.locked=true;show(res,true);r.cur=res;
       if(res.n!==r.last){r.last=res.n;r.lastT=Date.now();}
       if(res.n>=H||Date.now()-r.lastT>15000){
         if(res.n>=30){addGal(res);gcount++;}
-        r.chunks=[];r.len=0;r.last=0;r.cur=null;r.lastT=Date.now();
-        $('rxst').textContent='Image '+gcount+' saved below. Listening for the next one…';
+        r.chunks=[];r.len=0;r.last=0;r.cur=null;r.locked=false;r.lastT=Date.now();
+        $('rxst').textContent='Image '+gcount+' saved in the gallery. Listening for the next one…';
       }
     },1500);
     rec=r;$('rec').disabled=true;$('recs').disabled=false;
