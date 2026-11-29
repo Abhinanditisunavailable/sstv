@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SSTV Encoder / Decoder</title>
+<style>
+:root{--bg:#e9ece6;--card:#f8f9f5;--tx:#1b2119;--mut:#5d6859;--ac:#1f6f4a;--acx:#fff;--bd:#c5ccbf;--scr:#0b0f0c}
+@media(prefers-color-scheme:dark){:root{--bg:#121612;--card:#1b211b;--tx:#e4eadf;--mut:#8e9a89;--ac:#5fd08f;--acx:#0c150f;--bd:#2f382e;--scr:#050705}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 Georgia,"Times New Roman",serif;padding:16px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:1.6rem;margin:.2em 0 .1em;letter-spacing:.01em}
+h2{font-size:1.15rem;margin:0 0 .6em}
+p.sub{color:var(--mut);margin:0 0 1.2em}
+section{background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:16px;margin-bottom:16px}
+canvas{display:block;width:100%;max-width:640px;aspect-ratio:4/3;background:var(--scr);border:1px solid var(--bd);image-rendering:pixelated}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;align-items:center}
+button,label.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:4px;border:1px solid var(--ac);background:transparent;color:var(--ac);cursor:pointer}
+button.p,label.btn.p{background:var(--ac);color:var(--acx)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+input[type=text]{font:inherit;padding:7px 10px;border:1px solid var(--bd);border-radius:4px;background:var(--bg);color:var(--tx);flex:1;min-width:140px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+progress{width:100%;height:8px;accent-color:var(--ac)}
+.st{color:var(--mut);font-size:.9rem;margin-top:8px;min-height:1.4em;font-family:ui-monospace,Menlo,Consolas,monospace}
+small{color:var(--mut)}
+select{font:inherit;font-size:.9rem;padding:7px 8px;border:1px solid var(--bd);border-radius:4px;background:var(--bg);color:var(--tx);max-width:100%}
+dialog{border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);max-width:340px}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.gal figure{margin:0}.gal canvas{cursor:pointer}.gal figcaption{font-size:.8rem;color:var(--mut)}
+h3{font-size:1rem;margin:1.1em 0 .3em}
+#how p,#how li{max-width:70ch}#how ul{padding-left:1.2em;margin:.3em 0}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:.9rem;margin:.5em 0}
+th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<h1>SSTV Encoder / Decoder</h1>
+<p class="sub">Send and receive 320×240 slow-scan TV images as audio. Works offline in any modern browser.</p>
+
+<section>
+<h2>Send an image</h2>
+<canvas id="txc" width="320" height="240"></canvas>
+<div class="row">
+<label class="btn">Choose image<input type="file" id="imgf" accept="image/*"></label>
+<input type="text" id="cap" placeholder="Optional caption or callsign" maxlength="40">
+<select id="fit" aria-label="Image fit"><option value="crop">Fill (crop edges)</option><option value="fit">Fit (black bars)</option><option value="stretch">Stretch</option></select>
+</div>
+<div class="row"><select id="spk" aria-label="Speaker output"><option value="">Default speaker</option></select></div>
+<div class="row">
+<button class="p" id="tx" disabled>Transmit</button>
+<button id="txs" disabled>Stop</button>
+<button id="wav" disabled>Save as WAV</button>
+</div>
+<progress id="txp" value="0" max="1" style="margin-top:12px"></progress>
+<div class="st" id="txst">Choose an image to begin. Transmission takes about 37 seconds.</div>
+</section>
+
+<section>
+<h2>Receive an image</h2>
+<canvas id="rxc" width="320" height="240"></canvas>
+<div class="row">
+<select id="mic" aria-label="Microphone input"><option value="">Default microphone</option></select>
+<button id="det">Detect devices</button>
+</div>
+<div class="row">
+<button class="p" id="rec">Listen continuously</button>
+<button id="recs" disabled>Stop</button>
+<label class="btn">Decode audio file<input type="file" id="audf" accept="audio/*"></label>
+<label class="btn">Record with phone recorder<input type="file" id="audc" accept="audio/*" capture></label>
+<button id="png" disabled>Save image</button>
+</div>
+<progress id="lvl" value="0" max="1" style="margin-top:12px" aria-label="Input level"></progress>
+<div class="st" id="rxst">Idle.</div>
+<div class="gal" id="gal"></div>
+<small>For live reception, hold the audio source near the microphone (or use a line-in / virtual cable) and keep the room quiet. The image fills in as lines arrive.</small>
+</section>
+</main>
+<section id="how">
+<h2>How it works</h2>
+<h3>The idea</h3>
+<p>Slow-scan television (SSTV) sends a still picture as sound. Each pixel's brightness becomes the pitch of a tone, and the picture is sent one line at a time. Any radio, speaker, cable or recording can carry it, because it is only audio. This page implements the Robot 36 mode, a 320×240 colour image that takes about 36 seconds.</p>
+<h3>Pitch encodes brightness</h3>
+<p>Black is 1500 Hz and white is 2300 Hz, with every shade in between on a straight line. Timing and control tones sit outside or at the edges of that range: 1200 Hz is the sync pulse, and 1900 Hz is a neutral porch tone.</p>
+<h3>Start of a transmission</h3>
+<ul><li>A 300 ms leader tone at 1900 Hz, a 10 ms break at 1200 Hz, then another 300 ms leader.</li>
+<li>The VIS code: a start bit, then 8 bits of 30 ms each (1100 Hz = 1, 1300 Hz = 0), then a stop bit. Robot 36 is code 8 plus a parity bit. It tells receivers which mode is coming.</li></ul>
+<h3>One image line (150 ms)</h3>
+<div class="tw"><table>
+<tr><th>Part</th><th>Length</th><th>Tone</th></tr>
+<tr><td>Sync pulse</td><td>9 ms</td><td>1200 Hz</td></tr>
+<tr><td>Porch</td><td>3 ms</td><td>1500 Hz</td></tr>
+<tr><td>Brightness (Y), 320 pixels</td><td>88 ms</td><td>1500–2300 Hz</td></tr>
+<tr><td>Separator</td><td>4.5 ms</td><td>1500 Hz (even line) or 2300 Hz (odd line)</td></tr>
+<tr><td>Porch</td><td>1.5 ms</td><td>1900 Hz</td></tr>
+<tr><td>Colour, 160 pixels</td><td>44 ms</td><td>1500–2300 Hz</td></tr></table></div>
+<p>The picture is stored as brightness (Y) plus two colour-difference signals (R−Y and B−Y). Colour is sent at half the detail, since eyes notice it less. Even lines carry R−Y and odd lines carry B−Y, so each pair of lines shares one full set of colour. This is why Robot 36 fits in 36 seconds.</p>
+<h3>Encoding in this page</h3>
+<p>Your image is scaled to 320×240 and converted to Y, R−Y and B−Y. The page then generates one continuous sine wave whose frequency follows the table above. The phase is carried across every tone change so there are no clicks, and the result is played or saved as a 16-bit WAV.</p>
+<h3>Decoding in this page</h3>
+<ul><li><b>Demodulate.</b> The audio is mixed down around 1900 Hz and smoothed with a low-pass filter. The change in phase from sample to sample gives the instantaneous frequency.</li>
+<li><b>Find the sync pulses.</b> Short stretches near 1200 Hz that repeat every 150 ms mark the start of each line. The decoder re-aligns on every pulse, so small clock differences between sender and receiver do not skew the picture.</li>
+<li><b>Read the pixels.</b> Within each line it averages the frequency over each pixel's time slot and converts it back to a 0–255 value. The separator tone tells it whether the colour data is R−Y or B−Y.</li>
+<li><b>Rebuild the colour.</b> Y, R−Y and B−Y are combined into red, green and blue.</li></ul>
+<h3>Continuous listening</h3>
+<p>The microphone is decoded every 1.5 seconds. When all 240 lines arrive, or the signal stalls for 15 seconds, the image moves to the gallery and the buffer resets for the next transmission. While idle only the last 12 seconds of audio are kept.</p>
+<h3>Tips and limits</h3>
+<ul><li>Noise, echo and clipped volume show up as speckles or tilted lines. A cable or virtual audio device gives the cleanest result.</li>
+<li>Only Robot 36 is supported. Other modes need different timing.</li>
+<li>The microphone works only on https pages or localhost. Pages opened from a local file link may be blocked by the browser. Decoding a recorded audio file always works.</li>
+<li>Radio transmission requires an amateur radio licence in most countries.</li></ul>
+</section>
+<dialog id="dlg"><p id="dlgt"></p><div class="row"><button class="p" id="dok">Continue</button><button id="dno">Cancel</button></div></dialog>
+
+<script>
+const W=320,H=240,FS=44100,$=id=>document.getElementById(id);
+const txc=$('txc'),tctx=txc.getContext('2d',{willReadFrequently:true});
+const rxc=$('rxc'),rctx=rxc.getContext('2d');
+let img=null,audio=null,pcm=null;
+rctx.fillStyle='#000';rctx.fillRect(0,0,W,H);
+tctx.fillStyle='#000';tctx.fillRect(0,0,W,H);
+
+/* ---------- Transmit ---------- */
+function drawTx(){
+  if(!img)return;
+  const m=$('fit').value,iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+  let w=W,h=H;
+  if(m!=='stretch'){const k=(m==='crop'?Math.max:Math.min)(W/iw,H/ih);w=iw*k;h=ih*k;}
+  let src=img,sw=iw,sh=ih;       // step-down in halves so very large images stay sharp
+  while(sw/2>=w&&sh/2>=h){const c=document.createElement('canvas');c.width=sw=Math.ceil(sw/2);c.height=sh=Math.ceil(sh/2);c.getContext('2d').drawImage(src,0,0,sw,sh);src=c;}
+  tctx.fillStyle='#000';tctx.fillRect(0,0,W,H);tctx.imageSmoothingQuality='high';
+  tctx.drawImage(src,(W-w)/2,(H-h)/2,w,h);
+  const t=$('cap').value.trim();
+  if(t){tctx.font='bold 20px sans-serif';tctx.textAlign='center';tctx.lineWidth=4;tctx.strokeStyle='#000';tctx.fillStyle='#fff';
+    tctx.strokeText(t,W/2,H-10);tctx.fillText(t,W/2,H-10);}
+}
+$('fit').onchange=()=>{drawTx();pcm=null;};
+$('imgf').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{img=im;drawTx();$('tx').disabled=$('wav').disabled=false;$('txst').textContent='Ready. Press Transmit when your radio or speaker is set.';pcm=null;};
+  im.onerror=()=>$('txst').textContent='That file could not be read as an image (try JPEG, PNG or WebP).';
+  im.src=URL.createObjectURL(f);
+};
+$('cap').oninput=()=>{if(img){drawTx();pcm=null;}};
+
+function encode(){
+  const d=tctx.getImageData(0,0,W,H).data,Y=new Float32Array(W*H),RY=new Float32Array(W*H),BY=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++){
+    const r=d[i*4],g=d[i*4+1],b=d[i*4+2];
+    Y[i]=16+.003906*(65.738*r+129.057*g+25.064*b);
+    RY[i]=128+.003906*(112.439*r-94.154*g-18.285*b);
+    BY[i]=128+.003906*(-37.945*r-74.494*g+112.439*b);
+  }
+  const out=new Float32Array(Math.ceil(37500*FS/1000));
+  let ph=0,n=0,tc=0;
+  const seg=(f,ms)=>{tc+=ms;const e=Math.round(tc*FS/1000),k=2*Math.PI*f/FS;for(;n<e;n++){ph+=k;out[n]=.8*Math.sin(ph);}};
+  const fm=v=>1500+800*Math.max(0,Math.min(255,v))/255;
+  seg(1900,300);seg(1200,10);seg(1900,300);
+  seg(1200,30);                                   // VIS start bit
+  [0,0,0,1,0,0,0,1].forEach(b=>seg(b?1100:1300,30)); // code 8 (Robot 36) + even parity, LSB first
+  seg(1200,30);                                   // VIS stop bit
+  for(let y=0;y<H;y++){
+    const odd=y&1,c=odd?BY:RY,y0=odd?y-1:y;
+    seg(1200,9);seg(1500,3);
+    for(let x=0;x<W;x++)seg(fm(Y[y*W+x]),88/W);
+    seg(odd?2300:1500,4.5);seg(1900,1.5);
+    for(let x=0;x<160;x++){
+      const v=(c[y0*W+2*x]+c[y0*W+2*x+1]+c[(y0+1)*W+2*x]+c[(y0+1)*W+2*x+1])/4;
+      seg(fm(v),44/160);
+    }
+  }
+  return out.subarray(0,n);
+}
+let txTimer=null;
+function stopTx(){if(audio){try{audio.src.stop();audio.ctx.close();}catch(e){}audio=null;}clearInterval(txTimer);$('tx').disabled=!img;$('txs').disabled=true;}
+$('tx').onclick=async()=>{
+  if(!pcm)pcm=encode();
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  if(ctx.setSinkId&&$('spk').value){try{await ctx.setSinkId($('spk').value);}catch(e){$('txst').textContent='Could not use that speaker; using default.';}}
+  const buf=ctx.createBuffer(1,pcm.length,FS);buf.copyToChannel(pcm,0);
+  const src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);
+  audio={ctx,src};const t0=ctx.currentTime;src.start();
+  $('tx').disabled=true;$('txs').disabled=false;
+  const dur=pcm.length/FS;
+  txTimer=setInterval(()=>{
+    const t=ctx.currentTime-t0;$('txp').value=t/dur;
+    $('txst').textContent='Transmitting… '+Math.min(240,Math.floor(t/.15))+' / 240 lines';
+    if(t>=dur){stopTx();$('txp').value=1;$('txst').textContent='Transmission finished.';}
+  },200);
+  src.onended=()=>{};
+};
+$('txs').onclick=()=>{stopTx();$('txst').textContent='Stopped.';};
+$('wav').onclick=()=>{
+  if(!pcm)pcm=encode();
+  const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),s=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  s(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,FS,true);v.setUint32(28,FS*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,pcm.length*2,true);
+  for(let i=0;i<pcm.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,pcm[i]))*32767,true);
+  dl(new Blob([b],{type:'audio/wav'}),'sstv-robot36.wav');
+};
+function dl(blob,name){
+  if(window.Native){const fr=new FileReader();fr.onload=()=>Native.save(name,blob.type||'application/octet-stream',String(fr.result).split(',')[1]);fr.readAsDataURL(blob);return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+
+/* ---------- Receive ---------- */
+function box(a,w){
+  const n=a.length,p=new Float64Array(n+1),o=new Float32Array(n),h=w>>1;
+  for(let i=0;i<n;i++)p[i+1]=p[i]+a[i];
+  for(let i=0;i<n;i++){const l=Math.max(0,i-h),r=Math.min(n,i+h+1);o[i]=(p[r]-p[l])/(r-l);}
+  return o;
+}
+function demod(x,fs){            // FM demodulation: mix to baseband around 1900 Hz, low-pass, differentiate phase
+  const n=x.length,I=new Float32Array(n),Q=new Float32Array(n),w=2*Math.PI*1900/fs;
+  for(let i=0;i<n;i++){I[i]=x[i]*Math.cos(w*i);Q[i]=-x[i]*Math.sin(w*i);}
+  const k=Math.round(fs/1300),a=box(box(I,k),k),b=box(box(Q,k),k),f=new Float32Array(n);
+  f[0]=1900;
+  for(let i=1;i<n;i++)f[i]=1900+Math.atan2(b[i]*a[i-1]-a[i]*b[i-1],a[i]*a[i-1]+b[i]*b[i-1])*fs/(2*Math.PI);
+  return f;
+}
+function decode(x,fs){
+  const f=demod(x,fs),m=fs/1000,T=f.length/m,R=[];
+  let s=-1;
+  for(let i=0;i<f.length;i++){
+    const lo=f[i]<1350&&f[i]>1000;
+    if(lo&&s<0)s=i;else if(!lo&&s>=0){R.push([s/m,i/m]);s=-1;}
+  }
+  const ok=r=>{const l=r[1]-r[0];return l>5&&l<13;};
+  let E=null;
+  for(let i=0;i<R.length&&E===null;i++){
+    if(!ok(R[i]))continue;
+    const a=R.find(r=>ok(r)&&Math.abs(r[1]-R[i][1]-150)<3);if(!a)continue;
+    if(R.find(r=>ok(r)&&Math.abs(r[1]-a[1]-150)<3))E=R[i][1];
+  }
+  if(E===null)return null;
+  // line 0's sync is merged with the VIS stop bit, so accept a long run just before the first detected line
+  while(R.some(r=>r[1]-r[0]>4&&Math.abs(r[1]-(E-150))<3))E-=150;
+  const avg=(t0,t1)=>{const a=Math.max(0,Math.round(t0*m)),b=Math.max(a+1,Math.round(t1*m));let q=0;for(let i=a;i<b&&i<f.length;i++)q+=f[i];return q/(b-a);};
+  const val=q=>Math.max(0,Math.min(255,(q-1500)/800*255));
+  const Ys=[],RYs=[],BYs=[];let n=0;
+  for(let ln=0;ln<H;ln++){
+    if(ln>0)E+=150;
+    const c=R.find(r=>r[1]-r[0]>4&&Math.abs(r[1]-E)<3);if(c)E=c[1];
+    const ls=E-9;if(ls+150>T)break;
+    const y=new Float32Array(W),ch=new Float32Array(160),pw=88/W;
+    for(let x=0;x<W;x++)y[x]=val(avg(ls+12+x*pw,ls+12+(x+1)*pw));
+    const odd=avg(ls+100.5,ls+103.5)>1900;
+    for(let x=0;x<160;x++)ch[x]=val(avg(ls+106+x*.275,ls+106+(x+1)*.275));
+    Ys[ln]=y;(odd?BYs:RYs)[ln>>1]=ch;n=ln+1;
+  }
+  const im=new ImageData(W,H);
+  for(let i=3;i<im.data.length;i+=4)im.data[i]=255;
+  for(let ln=0;ln<n;ln++){
+    const ry=RYs[ln>>1],by=BYs[ln>>1];
+    for(let x=0;x<W;x++){
+      const y=298.082*(Ys[ln][x]-16),u=(ry?ry[x>>1]:128)-128,v=(by?by[x>>1]:128)-128,o=(ln*W+x)*4;
+      im.data[o]=.003906*(y+408.583*u);
+      im.data[o+1]=.003906*(y-100.291*v-208.120*u);
+      im.data[o+2]=.003906*(y+516.411*v);
+    }
+  }
+  return {n,im};
+}
+function show(res,live){
+  if(!res){$('rxst').textContent=live?'Listening… no Robot 36 signal found yet.':'No Robot 36 signal found in this audio.';return false;}
+  rctx.putImageData(res.im,0,0);$('png').disabled=false;
+  $('rxst').textContent=(live?'Receiving… ':'Decoded ')+res.n+' / 240 lines';
+  return res.n>=H;
+}
+$('png').onclick=()=>rxc.toBlob(b=>dl(b,'sstv-received.png'));
+
+$('audf').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('rxst').textContent='Decoding…';
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const ab=await ctx.decodeAudioData(await f.arrayBuffer());
+    const x=ab.getChannelData(0),fs=ab.sampleRate;ctx.close();
+    setTimeout(()=>show(decode(x,fs),false),30);
+  }catch(err){$('rxst').textContent='That audio file could not be decoded.';}
+  e.target.value='';
+};
+
+$('audc').onchange=$('audf').onchange;
+/* ---------- Devices & permissions ---------- */
+const canSink=window.AudioContext&&('setSinkId' in AudioContext.prototype);
+async function listDevices(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
+  const ds=await navigator.mediaDevices.enumerateDevices();
+  const fill=(el,kind,def,nm)=>{const cur=el.value;el.innerHTML='';
+    const o=document.createElement('option');o.value='';o.textContent=def;el.appendChild(o);
+    ds.filter(d=>d.kind===kind&&d.deviceId!=='default'&&d.deviceId!=='communications').forEach((d,i)=>{const q=document.createElement('option');q.value=d.deviceId;q.textContent=d.label||nm+' '+(i+1);el.appendChild(q);});
+    el.value=cur;};
+  fill($('mic'),'audioinput','Default microphone','Microphone');
+  fill($('spk'),'audiooutput',canSink?'Default speaker':'Default speaker (not selectable in this browser)','Speaker');
+  $('spk').disabled=!canSink;
+}
+if(navigator.mediaDevices){listDevices();navigator.mediaDevices.ondevicechange=listDevices;}
+function ask(msg){return new Promise(res=>{
+  const d=$('dlg');$('dlgt').textContent=msg;
+  if(!d.showModal){res(confirm(msg));return;}
+  $('dok').onclick=()=>{d.close();res(true);};$('dno').onclick=()=>{d.close();res(false);};d.oncancel=()=>res(false);d.showModal();});}
+async function getMic(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+    throw {name:'NoApi'};
+  if(!await ask('Next, your browser will ask for microphone access. Choose Allow in that prompt.'))throw {name:'Cancelled'};
+  const a={echoCancellation:false,noiseSuppression:false,autoGainControl:false},id=$('mic').value;
+  if(id)a.deviceId={exact:id};
+  const st=await navigator.mediaDevices.getUserMedia({audio:a});
+  await listDevices();return st;
+}
+function micErr(e){
+  const pr=location.protocol;
+  if((e.name==='NotAllowedError'||e.name==='NoApi')&&pr!=='https:'&&pr!=='http:'){
+    $('rxst').textContent='This page was opened from a local '+pr.replace(':','')+' link, and Chrome blocks the microphone for these even after you tap Allow. Fix: host the file on https (GitHub Pages, Netlify Drop) or serve it from localhost. For now, use "Record with phone recorder" or "Decode audio file".';return;}
+  const m={NoApi:'This browser blocks microphone access for this page'+(window.isSecureContext?'.':' (not a secure context).')+' Open the file in desktop Chrome, Edge or Firefox, or serve it from localhost or https. You can still decode audio files.',
+    Cancelled:'Microphone access cancelled.',
+    NotAllowedError:'Microphone permission was denied. Click the lock icon in the address bar, set Microphone to Allow, then try again.',
+    NotFoundError:'No microphone was found. Connect one and press Detect devices.',
+    NotReadableError:'The microphone is in use by another app.',
+    OverconstrainedError:'The selected microphone is unavailable. Pick another or use the default.'};
+  $('rxst').textContent=m[e.name]||('Microphone error: '+(e.message||e.name));
+}
+$('det').onclick=async()=>{try{(await getMic()).getTracks().forEach(t=>t.stop());$('rxst').textContent='Devices updated. Choose your microphone and speaker.';}catch(e){micErr(e);}};
+
+/* ---------- Continuous receiver ---------- */
+let rec=null,wake=null,gcount=0;
+function addGal(res){
+  const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').putImageData(res.im,0,0);
+  const fg=document.createElement('figure'),cp=document.createElement('figcaption'),t=new Date();
+  cp.textContent=t.toLocaleTimeString()+' · '+res.n+' lines'+(res.n<H?' (partial)':'');
+  c.title='Click to save';c.onclick=()=>c.toBlob(b=>dl(b,'sstv-'+t.toISOString().replace(/[:.]/g,'-')+'.png'));
+  fg.append(c,cp);$('gal').prepend(fg);
+  while($('gal').children.length>40)$('gal').lastChild.remove();
+}
+function stopRec(msg){
+  if(!rec)return;
+  clearInterval(rec.tm);rec.node.disconnect();rec.stream.getTracks().forEach(t=>t.stop());rec.ctx.close();
+  if(rec.cur&&rec.cur.n>=30)addGal(rec.cur);
+  if(wake){wake.release().catch(()=>{});wake=null;}
+  rec=null;$('rec').disabled=false;$('recs').disabled=true;$('lvl').value=0;if(msg)$('rxst').textContent=msg;
+}
+$('rec').onclick=async()=>{
+  try{
+    const stream=await getMic();
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+    const fs=ctx.sampleRate,node=ctx.createScriptProcessor(4096,1,1),srcn=ctx.createMediaStreamSource(stream);
+    const r={ctx,stream,node,chunks:[],len:0,last:0,lastT:Date.now(),cur:null};
+    node.onaudioprocess=ev=>{
+      const d=new Float32Array(ev.inputBuffer.getChannelData(0));r.chunks.push(d);r.len+=d.length;
+      let q=0;for(let i=0;i<d.length;i+=8)q+=d[i]*d[i];$('lvl').value=Math.min(1,Math.sqrt(q/(d.length/8))*4);
+    };
+    srcn.connect(node);node.connect(ctx.destination);
+    stream.getAudioTracks()[0].onended=()=>stopRec('Microphone disconnected.');
+    if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});
+    r.tm=setInterval(()=>{
+      if(r.len<fs*2)return;
+      const x=new Float32Array(r.len);let o=0;r.chunks.forEach(c=>{x.set(c,o);o+=c.length;});
+      const res=decode(x,fs);
+      if(!res){
+        r.cur=null;
+        if(r.len>fs*12){r.chunks=[x.slice(x.length-fs*12)];r.len=fs*12;}   // keep only recent audio while idle
+        $('rxst').textContent='Listening… '+gcount+' image(s) received. Waiting for a signal.';return;
+      }
+      show(res,true);r.cur=res;
+      if(res.n!==r.last){r.last=res.n;r.lastT=Date.now();}
+      if(res.n>=H||Date.now()-r.lastT>15000){
+        if(res.n>=30){addGal(res);gcount++;}
+        r.chunks=[];r.len=0;r.last=0;r.cur=null;r.lastT=Date.now();
+        $('rxst').textContent='Image '+gcount+' saved below. Listening for the next one…';
+      }
+    },1500);
+    rec=r;$('rec').disabled=true;$('recs').disabled=false;
+    $('rxst').textContent='Listening… waiting for a signal. Leave this tab open.';
+  }catch(e){micErr(e);}
+};
+$('recs').onclick=()=>stopRec('Stopped. '+gcount+' image(s) received this session.');
+</script>
+</body>
+</html>
